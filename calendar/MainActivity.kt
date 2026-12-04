@@ -37,6 +37,9 @@ class MainActivity : ComponentActivity() {
   val prefs=getSharedPreferences("tithi", MODE_PRIVATE)
   setContent {
    var events by remember { mutableStateOf(readEvents(prefs.getString("events","[]")!!)) }
+   var tasks by remember { mutableStateOf(readTasks(prefs.getString("tasks","[]")!!)) }
+   var dark by remember { mutableStateOf(prefs.getBoolean("dark",false)) }
+   var taskInput by remember { mutableStateOf("") }
    var selected by remember { mutableStateOf(today()) }
    var month by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MONTH)) }
    var year by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.YEAR)) }
@@ -47,12 +50,13 @@ class MainActivity : ComponentActivity() {
    var query by remember { mutableStateOf("") }
    var tab by remember { mutableStateOf("Calendar") }
    fun save(list:List<Event>) { events=list; prefs.edit().putString("events",writeEvents(list)).apply() }
-   MaterialTheme(colorScheme=lightColorScheme(primary=Accent,background=Color.White,surface=Color.White,onSurface=Ink)) {
+   fun saveTasks(list:List<Task>) { tasks=list; prefs.edit().putString("tasks",writeTasks(list)).apply() }
+   MaterialTheme(colorScheme=if(dark) darkColorScheme(primary=Color(0xFF78A9FF)) else lightColorScheme(primary=Accent,background=Color.White,surface=Color.White,onSurface=Ink)) {
     Scaffold(containerColor=Color.White,bottomBar={
      NavigationBar(containerColor=Color.White) {
-      listOf("Calendar","Search","Inbox","Settings").forEach { t ->
+      listOf("Calendar","Search","Tasks","Settings").forEach { t ->
        NavigationBarItem(selected=tab==t,onClick={tab=t;if(t=="Search")search=true},icon={
-        Icon(when(t){"Calendar"->Icons.Default.CalendarMonth;"Search"->Icons.Default.Search;"Inbox"->Icons.Default.NotificationsNone;else->Icons.Default.Settings},null)
+        Icon(when(t){"Calendar"->Icons.Default.CalendarMonth;"Search"->Icons.Default.Search;"Tasks"->Icons.Default.CheckCircle;else->Icons.Default.Settings},null)
        },label={Text(t)})
       }
      }
@@ -89,8 +93,11 @@ class MainActivity : ComponentActivity() {
        if(ordered.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("No upcoming events",color=Color.Gray)}
        else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(16.dp)){items(ordered,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
       } else if(view=="Year") { Spacer(Modifier.weight(1f)) }
-      if(tab=="Inbox") Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("You're all caught up",color=Color.Gray)}
-      if(tab=="Settings") Column(Modifier.padding(24.dp)){Text("Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("Tithi Calendar",color=Color.Gray);Text("Your events are stored privately on this device.",modifier=Modifier.padding(top=12.dp));Text("Month, week, day and year views · Search · Multiple calendars · Event alerts",color=Color.Gray)}
+      if(tab=="Tasks") Column(Modifier.fillMaxSize().padding(18.dp)) {
+       Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(taskInput,{taskInput=it},Modifier.weight(1f),label={Text("Add a task")},singleLine=true);IconButton(onClick={if(taskInput.isNotBlank()){saveTasks(tasks+Task(System.currentTimeMillis(),taskInput.trim()));taskInput=""}}){Icon(Icons.Default.Add,"Add task",tint=Accent)}}
+       LazyColumn { items(tasks,key={it.id}) { t -> Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Checkbox(t.done,{v->saveTasks(tasks.map{if(it.id==t.id)it.copy(done=v)else it})});Text(t.title,Modifier.weight(1f),color=if(t.done)Color.Gray else MaterialTheme.colorScheme.onSurface);IconButton(onClick={saveTasks(tasks.filterNot{it.id==t.id})}){Icon(Icons.Default.Delete,"Delete task",tint=Color.Gray)}} } }
+      }
+      if(tab=="Settings") Column(Modifier.padding(24.dp)){Text("Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("Calander · Offline calendar",color=Color.Gray);Row(verticalAlignment=Alignment.CenterVertically){Text("Dark theme",Modifier.weight(1f));Switch(dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()})};Text("Events and tasks are stored on this device.",modifier=Modifier.padding(top=12.dp));Text("Calendar sync, scheduled notifications, backup/restore and invitations need additional Android permissions and setup.",color=Color.Gray)}
      }
     }
     if(editor) EventDialog(editing,selected,{editor=false},{e->save(if(editing==null)events+e else events.map{if(it.id==e.id)e else it});selected=e.date;val c=parseCal(e.date);month=c.get(Calendar.MONTH);year=c.get(Calendar.YEAR);editor=false},{id->save(events.filterNot{it.id==id});editor=false})
@@ -126,7 +133,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun EventCard(e:Event,click:()->Unit) {
  Row(Modifier.fillMaxWidth().padding(vertical=6.dp).background(Soft,RoundedCornerShape(13.dp)).clickable{click()}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
   Box(Modifier.width(4.dp).height(44.dp).background(Accent,RoundedCornerShape(3.dp)))
-  Column(Modifier.weight(1f).padding(start=12.dp)){Text(e.title,fontWeight=FontWeight.SemiBold);Text(e.start+" – "+e.end+" · "+e.group,color=Color.Gray,style=MaterialTheme.typography.bodySmall);if(e.place.isNotBlank())Text(e.place,color=Color.Gray,style=MaterialTheme.typography.bodySmall)}
+  Column(Modifier.weight(1f).padding(start=12.dp)){Text(e.title,fontWeight=FontWeight.SemiBold);Text((if(e.allDay)"All day" else e.start+" – "+e.end)+" · "+e.group+(if(e.repeat!="Never")" · "+e.repeat else ""),color=Color.Gray,style=MaterialTheme.typography.bodySmall);if(e.place.isNotBlank())Text(e.place,color=Color.Gray,style=MaterialTheme.typography.bodySmall)}
   if(e.alert!="None")Icon(Icons.Default.NotificationsNone,null,tint=Color.Gray)
  }
 }
@@ -135,6 +142,8 @@ class MainActivity : ComponentActivity() {
  var start by remember{mutableStateOf(old?.start?:"09:00")};var end by remember{mutableStateOf(old?.end?:"10:00")}
  var place by remember{mutableStateOf(old?.place?:"")};var notes by remember{mutableStateOf(old?.notes?:"")}
  var group by remember{mutableStateOf(old?.group?:"Personal")};var alert by remember{mutableStateOf(old?.alert?:"10 minutes before")}
+ var repeat by remember{mutableStateOf(old?.repeat?:"Never")};var allDay by remember{mutableStateOf(old?.allDay?:false)}
+ var reminders by remember{mutableStateOf(old?.reminders?:"10 minutes before")};var color by remember{mutableStateOf(old?.color?:"Blue")}
  AlertDialog(onDismissRequest=close,title={Text(if(old==null)"New Event" else "Edit Event")},text={
   Column(Modifier.heightIn(max=540.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
    OutlinedTextField(title,{title=it},label={Text("Title")},singleLine=true)
@@ -142,10 +151,15 @@ class MainActivity : ComponentActivity() {
    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){OutlinedTextField(start,{start=it},Modifier.weight(1f),label={Text("Start")});OutlinedTextField(end,{end=it},Modifier.weight(1f),label={Text("End")})}
    OutlinedTextField(place,{place=it},label={Text("Location")},singleLine=true)
    OutlinedTextField(notes,{notes=it},label={Text("Notes")},minLines=2)
+   Row(verticalAlignment=Alignment.CenterVertically){Text("All-day event",Modifier.weight(1f));Switch(allDay,{allDay=it})}
+   Text("Repeat",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){listOf("Never","Daily","Weekly","Monthly","Yearly").forEach{FilterChip(selected=repeat==it,onClick={repeat=it},label={Text(it)})}}
    Text("Calendar",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Personal","Work","Family").forEach{FilterChip(selected=group==it,onClick={group=it},label={Text(it)})}}
-   Text("Alert",fontWeight=FontWeight.SemiBold);Column{listOf("None","At time","10 minutes before","1 hour before","1 day before").forEach{FilterChip(selected=alert==it,onClick={alert=it},label={Text(it)})}}
+   Text("Event colour",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){listOf("Blue","Red","Green","Purple","Orange").forEach{FilterChip(selected=color==it,onClick={color=it},label={Text(it)})}}
+   Text("Primary alert",fontWeight=FontWeight.SemiBold);Column{listOf("None","At time","10 minutes before","1 hour before","1 day before").forEach{FilterChip(selected=alert==it,onClick={alert=it},label={Text(it)})}}
+   Text("Additional reminders",fontWeight=FontWeight.SemiBold)
+   listOf("1 hour before","1 day before","1 week before").forEach { r -> Row(verticalAlignment=Alignment.CenterVertically){Checkbox(reminders.contains(r),{checked->reminders=if(checked)(reminders+";"+r)else reminders.split(";").filter{it!=r}.joinToString(";")});Text(r)} }
   }
- },confirmButton={TextButton(onClick={if(title.isNotBlank()&&valid(date))save(Event(old?.id?:System.currentTimeMillis(),title.trim(),date,start,end,place,notes,group,alert))}){Text("Save")}},
+ },confirmButton={TextButton(onClick={if(title.isNotBlank()&&valid(date))save(Event(old?.id?:System.currentTimeMillis(),title.trim(),date,start,end,place,notes,group,alert,repeat,allDay,reminders,color))}){Text("Save")}},
  dismissButton={Row{if(old!=null)TextButton(onClick={delete(old.id)}){Text("Delete",color=Color.Red)};TextButton(onClick=close){Text("Cancel")}}})
 }
 private fun today()=key(Calendar.getInstance().get(Calendar.YEAR),Calendar.getInstance().get(Calendar.MONTH),Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
@@ -154,5 +168,8 @@ private fun monthName(m:Int)=SimpleDateFormat("MMMM",Locale.getDefault()).format
 private fun parseCal(s:String)=Calendar.getInstance().apply{time=try{SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(s)?:Date()}catch(e:Exception){Date()}}
 private fun formatDate(s:String)=SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(parseCal(s).time)
 private fun valid(s:String)=try{SimpleDateFormat("yyyy-MM-dd",Locale.US).apply{isLenient=false}.parse(s)!=null}catch(e:Exception){false}
-private fun readEvents(raw:String):List<Event> = try{val a=JSONArray(raw);(0 until a.length()).map{val o=a.getJSONObject(it);Event(o.optLong("id"),o.optString("title"),o.optString("date"),o.optString("start"),o.optString("end"),o.optString("place"),o.optString("notes"),o.optString("group","Personal"),o.optString("alert","None"))}}catch(e:Exception){emptyList()}
-private fun writeEvents(list:List<Event>):String{val a=JSONArray();list.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("date",it.date).put("start",it.start).put("end",it.end).put("place",it.place).put("notes",it.notes).put("group",it.group).put("alert",it.alert))};return a.toString()}
+private fun readEvents(raw:String):List<Event> = try{val a=JSONArray(raw);(0 until a.length()).map{val o=a.getJSONObject(it);Event(o.optLong("id"),o.optString("title"),o.optString("date"),o.optString("start"),o.optString("end"),o.optString("place"),o.optString("notes"),o.optString("group","Personal"),o.optString("alert","None"),o.optString("repeat","Never"),o.optBoolean("allDay",false),o.optString("reminders",""),o.optString("color","Blue"))}}catch(e:Exception){emptyList()}
+private fun writeEvents(list:List<Event>):String{val a=JSONArray();list.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("date",it.date).put("start",it.start).put("end",it.end).put("place",it.place).put("notes",it.notes).put("group",it.group).put("alert",it.alert).put("repeat",it.repeat).put("allDay",it.allDay).put("reminders",it.reminders).put("color",it.color))};return a.toString()}
+
+private fun readTasks(raw:String):List<Task> = try { val a=JSONArray(raw);(0 until a.length()).map{val o=a.getJSONObject(it);Task(o.optLong("id"),o.optString("title"),o.optBoolean("done"))} } catch(e:Exception){emptyList()}
+private fun writeTasks(list:List<Task>):String { val a=JSONArray();list.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("done",it.done))};return a.toString() }
