@@ -1,4 +1,4 @@
-package in.tithi.calendar
+package `in`.tithi.calendar
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
