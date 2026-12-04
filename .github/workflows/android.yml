@@ -135,6 +135,66 @@ jobs:
           print("App label, blue icon, and Calander home-screen widget installed.")
           PY
 
+      - name: Prepare calendar unit tests
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("extracted/app/build.gradle.kts")
+          s = p.read_text()
+          if 'testImplementation("junit:junit:4.13.2")' not in s:
+              s = s.replace("dependencies {", 'dependencies {\n    testImplementation("junit:junit:4.13.2")', 1)
+              p.write_text(s)
+          test_dir = Path("extracted/app/src/test/java/in/tithi/calendar")
+          test_dir.mkdir(parents=True, exist_ok=True)
+          (test_dir / "RecurrenceTest.kt").write_text("""package `in`.tithi.calendar
+
+          import org.junit.Assert.assertFalse
+          import org.junit.Assert.assertTrue
+          import org.junit.Test
+
+          class RecurrenceTest {
+            private fun event(date: String, repeat: String) = Event(
+              id = 1L, title = "Test", date = date, start = "09:00",
+              end = "10:00", place = "", notes = "", group = "Personal",
+              alert = "None", repeat = repeat
+            )
+
+            @Test fun oneTimeEventOnlyOccursOnItsDate() {
+              val e = event("2026-12-04", "Never")
+              assertTrue(occursOnDate(e, "2026-12-04"))
+              assertFalse(occursOnDate(e, "2026-12-05"))
+              assertFalse(occursOnDate(e, "2026-12-03"))
+            }
+
+            @Test fun dailyEventOccursOnAndAfterStartDate() {
+              val e = event("2026-12-04", "Daily")
+              assertTrue(occursOnDate(e, "2026-12-05"))
+              assertFalse(occursOnDate(e, "2026-12-03"))
+            }
+
+            @Test fun weeklyEventMatchesWeekday() {
+              val e = event("2026-12-04", "Weekly")
+              assertTrue(occursOnDate(e, "2026-12-11"))
+              assertFalse(occursOnDate(e, "2026-12-12"))
+            }
+
+            @Test fun monthlyEventMatchesDayOfMonth() {
+              val e = event("2026-12-04", "Monthly")
+              assertTrue(occursOnDate(e, "2027-01-04"))
+              assertFalse(occursOnDate(e, "2027-01-05"))
+            }
+
+            @Test fun yearlyEventMatchesMonthAndDay() {
+              val e = event("2026-12-04", "Yearly")
+              assertTrue(occursOnDate(e, "2027-12-04"))
+              assertFalse(occursOnDate(e, "2027-12-05"))
+            }
+          }
+          """)
+          print("Prepared five recurrence unit tests.")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
