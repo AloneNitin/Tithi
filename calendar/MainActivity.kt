@@ -149,6 +149,10 @@ class MainActivity : ComponentActivity() {
        var taskQuery by remember{mutableStateOf("")}
        var taskPriority by remember{mutableStateOf("Normal")}
        var taskDue by remember{mutableStateOf("")}
+       var editTask by remember{mutableStateOf<Task?>(null)}
+       var editTitle by remember{mutableStateOf("")}
+       var editDue by remember{mutableStateOf("")}
+       var editPriority by remember{mutableStateOf("Normal")}
        val completed=tasks.count{it.done}
        Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal=20.dp,vertical=18.dp)){Text("STAY ON TRACK",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelMedium,letterSpacing=1.2.sp);Text("My tasks",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold);Text("${tasks.size-completed} remaining · ${completed} completed",color=Color.Gray,style=MaterialTheme.typography.bodySmall)}
@@ -165,8 +169,16 @@ class MainActivity : ComponentActivity() {
         }
         val visibleTasks=tasks.filter{(taskFilter=="All"||(taskFilter=="Active"&&!it.done)||(taskFilter=="Completed"&&it.done))&&(taskQuery.isBlank()||it.title.contains(taskQuery,true)||it.category.contains(taskQuery,true))}.sortedWith(compareBy<Task>{it.done}.thenByDescending{when(it.priority){"Urgent"->4;"High"->3;"Normal"->2;else->1}}.thenBy{it.dueDate})
         if(visibleTasks.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.Checklist,null,tint=Color.LightGray,modifier=Modifier.size(44.dp));Text("You're all caught up",fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp));Text("Add a task above to get started.",color=Color.Gray,style=MaterialTheme.typography.bodySmall)}}
-        else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)){items(visibleTasks,key={it.id}){t->Card(Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)){Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Checkbox(checked=t.done,onCheckedChange={v->saveTasks(tasks.map{if(it.id==t.id)it.copy(done=v)else it})});Column(Modifier.weight(1f).padding(start=4.dp)){Text(t.title,fontWeight=FontWeight.SemiBold,color=if(t.done)Color.Gray else MaterialTheme.colorScheme.onSurface);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(t.priority,color=when(t.priority){"Urgent","High"->Color(0xFFE05A4F);"Low"->Color(0xFF27966F);else->Accent},style=MaterialTheme.typography.labelSmall);if(t.dueDate.isNotBlank())Text("Due "+t.dueDate,color=Color.Gray,style=MaterialTheme.typography.labelSmall)}};IconButton(onClick={saveTasks(tasks.filterNot{it.id==t.id})}){Icon(Icons.Default.DeleteOutline,"Delete task",tint=Color.Gray)}}}}}
+        else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp,vertical=8.dp)){items(visibleTasks,key={it.id}){t->Card(Modifier.fillMaxWidth().padding(vertical=5.dp),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),elevation=CardDefaults.cardElevation(defaultElevation=1.dp)){Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Checkbox(checked=t.done,onCheckedChange={v->saveTasks(tasks.map{if(it.id==t.id)it.copy(done=v)else it})});Column(Modifier.weight(1f).padding(start=4.dp)){Text(t.title,fontWeight=FontWeight.SemiBold,color=if(t.done)Color.Gray else MaterialTheme.colorScheme.onSurface);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(t.priority,color=when(t.priority){"Urgent","High"->Color(0xFFE05A4F);"Low"->Color(0xFF27966F);else->Accent},style=MaterialTheme.typography.labelSmall);if(t.dueDate.isNotBlank())Text("Due "+t.dueDate,color=Color.Gray,style=MaterialTheme.typography.labelSmall)}};Row { IconButton(onClick={editTask=t;editTitle=t.title;editDue=t.dueDate;editPriority=t.priority}){Icon(Icons.Default.Edit,"Edit task",tint=Accent)};IconButton(onClick={saveTasks(tasks.filterNot{it.id==t.id})}){Icon(Icons.Default.DeleteOutline,"Delete task",tint=Color.Gray)} }}}}}
        }
+       if(editTask!=null) AlertDialog(onDismissRequest={editTask=null},shape=RoundedCornerShape(22.dp),title={Text("Edit task",fontWeight=FontWeight.Bold)},text={
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+         OutlinedTextField(editTitle,{editTitle=it},label={Text("Task name")},singleLine=true)
+         OutlinedTextField(editDue,{editDue=it},label={Text("Due date YYYY-MM-DD")},singleLine=true)
+         Text("Priority",fontWeight=FontWeight.SemiBold)
+         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Low","Normal","High","Urgent").forEach{p->FilterChip(selected=editPriority==p,onClick={editPriority=p},label={Text(p)})}}
+        }
+       },confirmButton={TextButton(onClick={val old=editTask;if(old!=null&&editTitle.isNotBlank())saveTasks(tasks.map{if(it.id==old.id)it.copy(title=editTitle.trim(),dueDate=editDue.trim(),priority=editPriority)else it});editTask=null}){Text("Save")}},dismissButton={TextButton(onClick={editTask=null}){Text("Cancel")}})
       }
       if(tab=="Settings") {
         Column(Modifier.padding(24.dp)) {
