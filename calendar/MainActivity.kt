@@ -148,7 +148,18 @@ class MainActivity : ComponentActivity() {
        OutlinedButton(onClick={exportBackup.launch("Calander-backup.json")},modifier=Modifier.weight(1f)){Text("Export backup")}
        OutlinedButton(onClick={importBackup.launch(arrayOf("application/json","text/json"))},modifier=Modifier.weight(1f)){Text("Restore backup")}
       }
-      Text(backupStatus,color=Color.Gray,style=MaterialTheme.typography.bodySmall)Text("Sync with Google and device calendars configured on this phone.",color=Color.Gray); Text(syncStatus,color=Color.Gray); Button(onClick={ if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.WRITE_CALENDAR)!=PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),402); syncStatus="Allow calendar access, then tap Sync now again." } else { syncStatus=syncCalendarProvider(this@MainActivity,events) } }, modifier=Modifier.fillMaxWidth()) { Text("Sync now") }}
+      Text(backupStatus,color=Color.Gray,style=MaterialTheme.typography.bodySmall)
+      OutlinedButton(onClick={
+       val y=Calendar.getInstance().get(Calendar.YEAR)
+       val holidays=listOf(
+        Event(-1001L,"Republic Day",key(y,0,26),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Blue"),
+        Event(-1002L,"Independence Day",key(y,7,15),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Red"),
+        Event(-1003L,"Gandhi Jayanti",key(y,9,2),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Green")
+       )
+       val additions=holidays.filterNot{h->events.any{it.title==h.title && it.group=="Holiday"}}
+       save(events+additions)
+       backupStatus=if(additions.isEmpty()) "National holidays are already in your calendar." else "Added 3 recurring Indian national holidays."
+      },modifier=Modifier.fillMaxWidth()){Text("Add Indian national holidays")}Text("Sync with Google and device calendars configured on this phone.",color=Color.Gray); Text(syncStatus,color=Color.Gray); Button(onClick={ if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.WRITE_CALENDAR)!=PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),402); syncStatus="Allow calendar access, then tap Sync now again." } else { syncStatus=syncCalendarProvider(this@MainActivity,events) } }, modifier=Modifier.fillMaxWidth()) { Text("Sync now") }}
      }
     }
     if(editor) EventDialog(editing,selected,{editor=false},{e->save(if(editing==null)events+e else events.map{if(it.id==e.id)e else it});selected=e.date;val c=parseCal(e.date);month=c.get(Calendar.MONTH);year=c.get(Calendar.YEAR);editor=false},{id->save(events.filterNot{it.id==id});editor=false})
@@ -221,7 +232,7 @@ class MainActivity : ComponentActivity() {
    OutlinedTextField(notes,{notes=it},label={Text("Notes")},minLines=2)
    Row(verticalAlignment=Alignment.CenterVertically){Text("All-day event",Modifier.weight(1f));Switch(allDay,{allDay=it})}
    Text("Repeat",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){listOf("Never","Daily","Weekly","Monthly","Yearly").forEach{FilterChip(selected=repeat==it,onClick={repeat=it},label={Text(it)})}}
-   Text("Calendar",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Personal","Work","Family").forEach{FilterChip(selected=group==it,onClick={group=it},label={Text(it)})}}
+   Text("Calendar",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Personal","Work","Family","Birthday","Anniversary","Holiday").forEach{FilterChip(selected=group==it,onClick={group=it},label={Text(it)})}}
    Text("Event colour",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){listOf("Blue","Red","Green","Purple","Orange").forEach{FilterChip(selected=color==it,onClick={color=it},label={Text(it)})}}
    Text("Primary alert",fontWeight=FontWeight.SemiBold);Column{listOf("None","At time","10 minutes before","1 hour before","1 day before").forEach{FilterChip(selected=alert==it,onClick={alert=it},label={Text(it)})}}
    Text("Additional reminders",fontWeight=FontWeight.SemiBold)
