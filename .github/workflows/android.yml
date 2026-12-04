@@ -72,7 +72,67 @@ jobs:
             <path android:fillColor="#FFFFFF" android:pathData="M36,20 L42,20 L42,42 L36,42 Z M66,20 L72,20 L72,42 L66,42 Z"/>
             <path android:fillColor="#3478F6" android:pathData="M34,56 L43,56 L43,65 L34,65 Z M49,56 L58,56 L58,65 L49,65 Z M64,56 L73,56 L73,65 L64,65 Z M34,70 L43,70 L43,79 L34,79 Z M49,70 L58,70 L58,79 L49,79 Z"/>
           </vector>""")
-          print("App label set to Calander and blue calendar launcher icon installed.")
+          # Add a native Android home-screen widget showing today's events.
+          java_dir = manifest.parent / "java" / "in" / "tithi" / "calendar"
+          java_dir.mkdir(parents=True, exist_ok=True)
+          (java_dir / "CalanderWidgetProvider.kt").write_text("""package in.tithi.calendar
+          import android.app.PendingIntent
+          import android.appwidget.AppWidgetManager
+          import android.appwidget.AppWidgetProvider
+          import android.content.Context
+          import android.content.Intent
+          import android.widget.RemoteViews
+          import org.json.JSONArray
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
+          class CalanderWidgetProvider : AppWidgetProvider() {
+            override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+              val prefs = context.getSharedPreferences("tithi", Context.MODE_PRIVATE)
+              val raw = prefs.getString("events", "[]") ?: "[]"
+              val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+              val lines = mutableListOf<String>()
+              try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                  val e = arr.getJSONObject(i)
+                  if (e.optString("date") == today) {
+                    val time = if (e.optBoolean("allDay")) "All day" else e.optString("start", "")
+                    lines.add("$time  ·  " + e.optString("title", "Event"))
+                  }
+                }
+              } catch (_: Exception) {}
+              val summary = if (lines.isEmpty()) "No events today" else lines.take(4).joinToString("\\n")
+              ids.forEach { id ->
+                val views = RemoteViews(context.packageName, R.layout.widget_calander)
+                views.setTextViewText(R.id.widget_date, SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date()))
+                views.setTextViewText(R.id.widget_events, summary)
+                val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                if (open != null) {
+                  val pi = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                  views.setOnClickPendingIntent(R.id.widget_root, pi)
+                }
+                manager.updateAppWidget(id, views)
+              }
+            }
+          }
+          """)
+          res = manifest.parent / "res"
+          layout = res / "layout"
+          xml = res / "xml"
+          layout.mkdir(parents=True, exist_ok=True)
+          xml.mkdir(parents=True, exist_ok=True)
+          (layout / "widget_calander.xml").write_text("""<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp" android:background="#3478F6">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="CALANDER" android:textColor="#DCE9FF" android:textStyle="bold" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_date" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="18sp" android:paddingTop="4dp"/>
+            <TextView android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:text="No events today" android:textColor="#FFFFFF" android:textSize="13sp" android:paddingTop="8dp"/>
+          </LinearLayout>""")
+          (xml / "widget_calander_info.xml").write_text("""<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="180dp" android:minHeight="110dp" android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_calander" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"/>""")
+          receiver = '<receiver android:name="in.tithi.calendar.CalanderWidgetProvider" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_calander_info" /></receiver>'
+          if "CalanderWidgetProvider" not in text:
+              text = text.replace("</application>", "        " + receiver + "\\n    </application>", 1)
+              manifest.write_text(text)
+          print("App label, blue icon, and Calander home-screen widget installed.")
           PY
 
       - name: Set up Java
