@@ -10,6 +10,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.ContentValues
+import android.provider.CalendarContract
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.ComponentActivity
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
    LaunchedEffect(events) { scheduleCalanderReminders(this@MainActivity, events) }
    var tasks by remember { mutableStateOf(readTasks(prefs.getString("tasks","[]")!!)) }
    var dark by remember { mutableStateOf(prefs.getBoolean("dark",false)) }
+   var syncStatus by remember { mutableStateOf("Not synced yet") }
    var taskInput by remember { mutableStateOf("") }
    var selected by remember { mutableStateOf(today()) }
    var month by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MONTH)) }
@@ -114,7 +117,7 @@ class MainActivity : ComponentActivity() {
        Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(taskInput,{taskInput=it},Modifier.weight(1f),label={Text("Add a task")},singleLine=true);IconButton(onClick={if(taskInput.isNotBlank()){saveTasks(tasks+Task(System.currentTimeMillis(),taskInput.trim()));taskInput=""}}){Icon(Icons.Default.Add,"Add task",tint=Accent)}}
        LazyColumn { items(tasks,key={it.id}) { t -> Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Checkbox(t.done,{v->saveTasks(tasks.map{if(it.id==t.id)it.copy(done=v)else it})});Text(t.title,Modifier.weight(1f),color=if(t.done)Color.Gray else MaterialTheme.colorScheme.onSurface);IconButton(onClick={saveTasks(tasks.filterNot{it.id==t.id})}){Icon(Icons.Default.Delete,"Delete task",tint=Color.Gray)}} } }
       }
-      if(tab=="Settings") Column(Modifier.padding(24.dp)){Text("Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("Calander · Offline calendar",color=Color.Gray);Row(verticalAlignment=Alignment.CenterVertically){Text("Dark theme",Modifier.weight(1f));Switch(dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()})};Text("Events and tasks are stored on this device.",modifier=Modifier.padding(top=12.dp));Text("Calendar sync, scheduled notifications, backup/restore and invitations need additional Android permissions and setup.",color=Color.Gray)}
+      if(tab=="Settings") Column(Modifier.padding(24.dp)){Text("Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("Calander · Offline calendar",color=Color.Gray);Row(verticalAlignment=Alignment.CenterVertically){Text("Dark theme",Modifier.weight(1f));Switch(dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()})};Text("Events and tasks are stored on this device.",modifier=Modifier.padding(top=12.dp));Text("Sync with Google and device calendars configured on this phone.",color=Color.Gray); Text(syncStatus,color=Color.Gray); Button(onClick={ if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.WRITE_CALENDAR)!=PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),402); syncStatus="Allow calendar access, then tap Sync now again." } else { syncStatus=syncCalendarProvider(this@MainActivity,events) } }, modifier=Modifier.fillMaxWidth()) { Text("Sync now") }}
      }
     }
     if(editor) EventDialog(editing,selected,{editor=false},{e->save(if(editing==null)events+e else events.map{if(it.id==e.id)e else it});selected=e.date;val c=parseCal(e.date);month=c.get(Calendar.MONTH);year=c.get(Calendar.YEAR);editor=false},{id->save(events.filterNot{it.id==id});editor=false})
@@ -258,6 +261,61 @@ private fun scheduleCalanderReminders(context: Context, events: List<Event>) {
    }
   }
  }
+}
+
+
+private fun syncCalendarProvider(context: Context, events: List<Event>): String {
+ if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) return "Calendar permission is required."
+ val resolver=context.contentResolver
+ val calendars=resolver.query(CalendarContract.Calendars.CONTENT_URI,arrayOf(CalendarContract.Calendars._ID,CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL),"${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=?",arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),null)
+ var calendarId:Long?=null
+ calendars?.use { if(it.moveToFirst()) calendarId=it.getLong(0) }
+ if(calendarId==null) return "No writable calendar found. Add a Google or device calendar to Android first."
+ val packageName=context.packageName
+ var exported=0
+ events.forEach { event ->
+  val start=try{SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).apply{isLenient=false}.parse(event.date+" "+if(event.allDay)"00:00" else event.start)?.time?:0L}catch(e:Exception){0L}
+  val end=try{SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).apply{isLenient=false}.parse(event.date+" "+if(event.allDay)"23:59" else event.end)?.time?:start+3600000L}catch(e:Exception){start+3600000L}
+  if(start<=0L)return@forEach
+  val marker="calander-event-${event.id}"
+  val existing=resolver.query(CalendarContract.Events.CONTENT_URI,arrayOf(CalendarContract.Events._ID),CalendarContract.Events.CUSTOM_APP_URI+"=?",arrayOf(marker),null)
+  val exists=existing?.use{it.moveToFirst()}?:false
+  if(!exists){
+   val values=ContentValues().apply{
+    put(CalendarContract.Events.CALENDAR_ID,calendarId!!)
+    put(CalendarContract.Events.TITLE,event.title)
+    put(CalendarContract.Events.DTSTART,start)
+    put(CalendarContract.Events.DTEND,if(end>start)end else start+3600000L)
+    put(CalendarContract.Events.EVENT_TIMEZONE,java.util.TimeZone.getDefault().id)
+    put(CalendarContract.Events.DESCRIPTION,event.notes)
+    put(CalendarContract.Events.EVENT_LOCATION,event.place)
+    put(CalendarContract.Events.ALL_DAY,if(event.allDay)1 else 0)
+    put(CalendarContract.Events.CUSTOM_APP_PACKAGE,packageName)
+    put(CalendarContract.Events.CUSTOM_APP_URI,marker)
+   }
+   if(resolver.insert(CalendarContract.Events.CONTENT_URI,values)!=null)exported++
+  }
+ }
+ val imported=mutableListOf<Event>()
+ val from=Calendar.getInstance().apply{add(Calendar.YEAR,-2)}.timeInMillis
+ val to=Calendar.getInstance().apply{add(Calendar.YEAR,5)}.timeInMillis
+ val projection=arrayOf(CalendarContract.Events._ID,CalendarContract.Events.TITLE,CalendarContract.Events.DTSTART,CalendarContract.Events.DTEND,CalendarContract.Events.EVENT_LOCATION,CalendarContract.Events.DESCRIPTION,CalendarContract.Events.ALL_DAY,CalendarContract.Events.CUSTOM_APP_PACKAGE)
+ resolver.query(CalendarContract.Events.CONTENT_URI,projection,"${CalendarContract.Events.DTSTART}>=? AND ${CalendarContract.Events.DTSTART}<=?",arrayOf(from.toString(),to.toString()),CalendarContract.Events.DTSTART+" ASC")?.use{cursor->
+  val known=events.map{it.id}.toSet()
+  while(cursor.moveToNext()){
+   val pkg=cursor.getString(7)
+   val providerId=cursor.getLong(0)
+   val localId=-providerId
+   if(pkg==packageName||localId in known)continue
+   val startMillis=cursor.getLong(2)
+   val c=Calendar.getInstance().apply{timeInMillis=startMillis}
+   val allDay=cursor.getInt(6)==1
+   val endC=Calendar.getInstance().apply{timeInMillis=cursor.getLong(3)}
+   imported.add(Event(localId,cursor.getString(1)?:"Untitled event",SimpleDateFormat("yyyy-MM-dd",Locale.US).format(c.time),if(allDay)"00:00" else SimpleDateFormat("HH:mm",Locale.US).format(c.time),if(allDay)"23:59" else SimpleDateFormat("HH:mm",Locale.US).format(endC.time),cursor.getString(4)?:"",cursor.getString(5)?:"","Imported","None","Never",allDay,"","Blue"))
+  }
+ }
+ if(imported.isNotEmpty())context.getSharedPreferences("tithi",Context.MODE_PRIVATE).edit().putString("events",writeEvents(events+imported)).apply()
+ return "Sync finished: $exported app event(s) exported and ${imported.size} event(s) imported."
 }
 
 private fun today()=key(Calendar.getInstance().get(Calendar.YEAR),Calendar.getInstance().get(Calendar.MONTH),Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
