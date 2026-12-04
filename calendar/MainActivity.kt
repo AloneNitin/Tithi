@@ -45,7 +45,7 @@ import java.text.ParseException
 private val Accent = Color(0xFF3478F6)
 private val Soft = Color(0xFFF3F6FB)
 private val Ink = Color(0xFF20242B)
-data class Event(val id:Long,val title:String,val date:String,val start:String,val end:String,val place:String,val notes:String,val group:String,val alert:String,val repeat:String="Never",val allDay:Boolean=false,val reminders:String="10 minutes before",val color:String="Blue")
+internal data class Event(val id:Long,val title:String,val date:String,val start:String,val end:String,val place:String,val notes:String,val group:String,val alert:String,val repeat:String="Never",val allDay:Boolean=false,val reminders:String="10 minutes before",val color:String="Blue")
 data class Task(val id:Long,val title:String,val done:Boolean=false)
 
 class MainActivity : ComponentActivity() {
@@ -328,7 +328,7 @@ private fun scheduleCalanderReminders(context: Context, events: List<Event>) {
  }
 }
 
-private fun occursOnDate(event:Event, date:String):Boolean {
+internal fun occursOnDate(event:Event, date:String):Boolean {
  if(date<event.date) return false
  if(event.repeat=="Never") return date==event.date
  val base=parseCal(event.date)
