@@ -39,6 +39,33 @@ jobs:
         run: |
           mkdir -p "$PROJECT_ROOT/app/src/main/java/in/tithi/calendar"
           cp calendar/MainActivity.kt "$PROJECT_ROOT/app/src/main/java/in/tithi/calendar/MainActivity.kt"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("extracted")
+          manifests = list(root.glob("**/src/main/AndroidManifest.xml"))
+          if not manifests:
+              raise SystemExit("AndroidManifest.xml not found")
+          manifest = manifests[0]
+          text = manifest.read_text()
+          text = re.sub(r'android:label="[^"]*"', 'android:label="Calander"', text)
+          if 'android:label=' not in text:
+              text = text.replace('<application', '<application android:label="Calander"', 1)
+          text = re.sub(r'android:icon="@[^"]+"', 'android:icon="@drawable/ic_calander"', text)
+          if 'android:icon=' not in text:
+              text = text.replace('<application', '<application android:icon="@drawable/ic_calander"', 1)
+          manifest.write_text(text)
+          drawable = manifest.parent / "res" / "drawable"
+          drawable.mkdir(parents=True, exist_ok=True)
+          (drawable / "ic_calander.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#3478F6" android:pathData="M18,10 L90,10 Q98,10 98,18 L98,90 Q98,98 90,98 L18,98 Q10,98 10,90 L10,18 Q10,10 18,10 Z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M29,31 L79,31 Q84,31 84,36 L84,79 Q84,84 79,84 L29,84 Q24,84 24,79 L24,36 Q24,31 29,31 Z"/>
+            <path android:fillColor="#DCE9FF" android:pathData="M24,38 L84,38 L84,48 L24,48 Z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M36,20 L42,20 L42,42 L36,42 Z M66,20 L72,20 L72,42 L66,42 Z"/>
+            <path android:fillColor="#3478F6" android:pathData="M34,56 L43,56 L43,65 L34,65 Z M49,56 L58,56 L58,65 L49,65 Z M64,56 L73,56 L73,65 L64,65 Z M34,70 L43,70 L43,79 L34,79 Z M49,70 L58,70 L58,79 L49,79 Z"/>
+          </vector>""")
+          print("App label set to Calander and blue calendar launcher icon installed.")
+          PY
 
       - name: Set up Java
         uses: actions/setup-java@v4
