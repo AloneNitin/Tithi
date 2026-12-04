@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
     Scaffold(containerColor=MaterialTheme.colorScheme.background,bottomBar={
      NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=8.dp) {
       listOf("Calendar","Search","Tasks","Settings").forEach { t ->
-       NavigationBarItem(selected=tab==t,onClick={tab=t;search=false},icon={
+       NavigationBarItem(selected=tab==t,onClick={tab=t;if(t=="Search")search=true},icon={
         Icon(when(t){"Calendar"->Icons.Default.CalendarMonth;"Search"->Icons.Default.Search;"Tasks"->Icons.Default.TaskAlt;else->Icons.Default.Settings},null)
        },label={Text(t)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Accent,selectedTextColor=Accent,indicatorColor=Accent.copy(alpha=.12f)))
       }
