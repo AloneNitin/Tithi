@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     },floatingActionButton={FloatingActionButton(onClick={editing=null;editor=true},containerColor=Accent,contentColor=Color.White){Icon(Icons.Default.Add,"New event")}}) { pad ->
      Column(Modifier.fillMaxSize().padding(pad)) {
       Row(Modifier.fillMaxWidth().padding(start=20.dp,end=10.dp,top=14.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
-       Column(Modifier.weight(1f)) { Text("TITHI",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall);Text(if(view=="Year") year.toString() else monthName(month)+" "+year,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold) }
+       Column(Modifier.weight(1f)) { Text("CALANDER",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall);Text(if(view=="Year") year.toString() else monthName(month)+" "+year,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold) }
        IconButton(onClick={search=true;tab="Search"}){Icon(Icons.Default.Search,"Search")}
        IconButton(onClick={selected=today();month=Calendar.getInstance().get(Calendar.MONTH);year=Calendar.getInstance().get(Calendar.YEAR)}){Icon(Icons.Default.Today,"Today")}
        IconButton(onClick={val c=Calendar.getInstance();c.set(year,month,1);c.add(Calendar.MONTH,-1);year=c.get(Calendar.YEAR);month=c.get(Calendar.MONTH)}){Icon(Icons.Default.ChevronLeft,"Previous month")}
