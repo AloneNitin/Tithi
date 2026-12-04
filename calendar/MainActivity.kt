@@ -1,6 +1,17 @@
 package `in`.tithi.calendar
 
 import android.os.Bundle
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -25,6 +36,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.text.ParseException
 
 private val Accent = Color(0xFF3478F6)
 private val Soft = Color(0xFFF3F6FB)
@@ -35,8 +47,13 @@ data class Task(val id:Long,val title:String,val done:Boolean=false)
 class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState)
   val prefs=getSharedPreferences("tithi", MODE_PRIVATE)
+  createCalanderNotificationChannel()
+  if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+   requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 401)
+  }
   setContent {
    var events by remember { mutableStateOf(readEvents(prefs.getString("events","[]")!!)) }
+   LaunchedEffect(events) { scheduleCalanderReminders(this@MainActivity, events) }
    var tasks by remember { mutableStateOf(readTasks(prefs.getString("tasks","[]")!!)) }
    var dark by remember { mutableStateOf(prefs.getBoolean("dark",false)) }
    var taskInput by remember { mutableStateOf("") }
@@ -179,6 +196,70 @@ class MainActivity : ComponentActivity() {
  },confirmButton={TextButton(onClick={if(title.isNotBlank()&&valid(date))save(Event(old?.id?:System.currentTimeMillis(),title.trim(),date,start,end,place,notes,group,alert,repeat,allDay,reminders,color))}){Text("Save")}},
  dismissButton={Row{if(old!=null)TextButton(onClick={delete(old.id)}){Text("Delete",color=Color.Red)};TextButton(onClick=close){Text("Cancel")}}})
 }
+
+class CalanderReminderReceiver : BroadcastReceiver() {
+ override fun onReceive(context: Context, intent: Intent) {
+  val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if(Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return
+  val title=intent.getStringExtra("title") ?: "Calander reminder"
+  val body=intent.getStringExtra("body") ?: "You have an upcoming event."
+  val notification=Notification.Builder(context,"calander_events")
+   .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+   .setContentTitle(title)
+   .setContentText(body)
+   .setAutoCancel(true)
+   .build()
+  manager.notify(intent.getIntExtra("notification_id", title.hashCode()),notification)
+ }
+}
+
+private fun createCalanderNotificationChannel() {
+ if(Build.VERSION.SDK_INT>=26) {
+  val channel=NotificationChannel("calander_events","Calendar reminders",NotificationManager.IMPORTANCE_DEFAULT)
+  channel.description="Reminders for your Calander events"
+  (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+ }
+}
+
+private fun scheduleCalanderReminders(context: Context, events: List<Event>) {
+ val alarm=context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+ val now=System.currentTimeMillis()
+ events.forEach { event ->
+  val moments=linkedSetOf<String>()
+  if(event.alert!="None") moments.add(event.alert)
+  event.reminders.split(";").filter{it.isNotBlank()}.forEach{moments.add(it)}
+  val timeText=if(event.allDay) "09:00" else event.start
+  val start=try {
+   SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).apply{isLenient=false}.parse(event.date+" "+timeText)?.time ?: 0L
+  } catch(e:Exception) { 0L }
+  if(start<=now) return@forEach
+  moments.forEach { reminder ->
+   val offset=when(reminder) {
+    "At time" -> 0L
+    "10 minutes before" -> 10*60*1000L
+    "1 hour before" -> 60*60*1000L
+    "1 day before" -> 24*60*60*1000L
+    "1 week before" -> 7*24*60*60*1000L
+    else -> -1L
+   }
+   if(offset>=0) {
+    val trigger=start-offset
+    if(trigger>now) {
+     val requestCode=(event.id.toString()+reminder).hashCode()
+     val intent=Intent(context,CalanderReminderReceiver::class.java).apply {
+      putExtra("title",event.title)
+      putExtra("body",if(event.allDay) "All-day event today" else "Starts at ${event.start}")
+      putExtra("notification_id",requestCode)
+     }
+     val pending=PendingIntent.getBroadcast(context,requestCode,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+     try { alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,pending) }
+     catch(e:SecurityException) { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,pending) }
+    }
+   }
+  }
+ }
+}
+
 private fun today()=key(Calendar.getInstance().get(Calendar.YEAR),Calendar.getInstance().get(Calendar.MONTH),Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
 private fun key(y:Int,m:Int,d:Int)=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d)
 private fun monthName(m:Int)=SimpleDateFormat("MMMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m)}.time)
