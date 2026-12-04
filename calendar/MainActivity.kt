@@ -143,23 +143,41 @@ class MainActivity : ComponentActivity() {
        Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(taskInput,{taskInput=it},Modifier.weight(1f),label={Text("Add a task")},singleLine=true);IconButton(onClick={if(taskInput.isNotBlank()){saveTasks(tasks+Task(System.currentTimeMillis(),taskInput.trim()));taskInput=""}}){Icon(Icons.Default.Add,"Add task",tint=Accent)}}
        LazyColumn { items(tasks,key={it.id}) { t -> Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Checkbox(t.done,{v->saveTasks(tasks.map{if(it.id==t.id)it.copy(done=v)else it})});Text(t.title,Modifier.weight(1f),color=if(t.done)Color.Gray else MaterialTheme.colorScheme.onSurface);IconButton(onClick={saveTasks(tasks.filterNot{it.id==t.id})}){Icon(Icons.Default.Delete,"Delete task",tint=Color.Gray)}} } }
       }
-      if(tab=="Settings") Column(Modifier.padding(24.dp)){Text("Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("Calander · Offline calendar",color=Color.Gray);Row(verticalAlignment=Alignment.CenterVertically){Text("Dark theme",Modifier.weight(1f));Switch(dark,{dark=it;prefs.edit().putBoolean("dark",it).apply()})};Text("Events and tasks are stored on this device.",modifier=Modifier.padding(top=12.dp));
-      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       OutlinedButton(onClick={exportBackup.launch("Calander-backup.json")},modifier=Modifier.weight(1f)){Text("Export backup")}
-       OutlinedButton(onClick={importBackup.launch(arrayOf("application/json","text/json"))},modifier=Modifier.weight(1f)){Text("Restore backup")}
-      }
-      Text(backupStatus,color=Color.Gray,style=MaterialTheme.typography.bodySmall)
-      OutlinedButton(onClick={
-       val y=Calendar.getInstance().get(Calendar.YEAR)
-       val holidays=listOf(
-        Event(-1001L,"Republic Day",key(y,0,26),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Blue"),
-        Event(-1002L,"Independence Day",key(y,7,15),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Red"),
-        Event(-1003L,"Gandhi Jayanti",key(y,9,2),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Green")
-       )
-       val additions=holidays.filterNot{h->events.any{it.title==h.title && it.group=="Holiday"}}
-       save(events+additions)
-       backupStatus=if(additions.isEmpty()) "National holidays are already in your calendar." else "Added 3 recurring Indian national holidays."
-      },modifier=Modifier.fillMaxWidth()){Text("Add Indian national holidays")}Text("Sync with Google and device calendars configured on this phone.",color=Color.Gray); Text(syncStatus,color=Color.Gray); Button(onClick={ if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.WRITE_CALENDAR)!=PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),402); syncStatus="Allow calendar access, then tap Sync now again." } else { syncStatus=syncCalendarProvider(this@MainActivity,events) } }, modifier=Modifier.fillMaxWidth()) { Text("Sync now") }}
+      if(tab=="Settings") {
+        Column(Modifier.padding(24.dp)) {
+         Text("Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+         Text("Calander · Offline calendar",color=Color.Gray)
+         Row(verticalAlignment=Alignment.CenterVertically) {
+          Text("Dark theme",Modifier.weight(1f))
+          Switch(checked=dark,onCheckedChange={dark=it;prefs.edit().putBoolean("dark",it).apply()})
+         }
+         Text("Events and tasks are stored on this device.",modifier=Modifier.padding(top=12.dp))
+         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+          OutlinedButton(onClick={exportBackup.launch("Calander-backup.json")},modifier=Modifier.weight(1f)){Text("Export backup")}
+          OutlinedButton(onClick={importBackup.launch(arrayOf("application/json","text/json"))},modifier=Modifier.weight(1f)){Text("Restore backup")}
+         }
+         Text(backupStatus,color=Color.Gray,style=MaterialTheme.typography.bodySmall)
+         OutlinedButton(onClick={
+          val y=Calendar.getInstance().get(Calendar.YEAR)
+          val holidays=listOf(
+           Event(-1001L,"Republic Day",key(y,0,26),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Blue"),
+           Event(-1002L,"Independence Day",key(y,7,15),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Red"),
+           Event(-1003L,"Gandhi Jayanti",key(y,9,2),"00:00","23:59","","National holiday","Holiday","1 day before","Yearly",true,"","Green")
+          )
+          val additions=holidays.filterNot{h->events.any{it.title==h.title && it.group=="Holiday"}}
+          save(events+additions)
+          backupStatus=if(additions.isEmpty()) "National holidays are already in your calendar." else "Added 3 recurring Indian national holidays."
+         },modifier=Modifier.fillMaxWidth()){Text("Add Indian national holidays")}
+         Text("Sync with Google and device calendars configured on this phone.",color=Color.Gray)
+         Text(syncStatus,color=Color.Gray)
+         Button(onClick={
+          if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.WRITE_CALENDAR)!=PackageManager.PERMISSION_GRANTED) {
+           requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),402)
+           syncStatus="Allow calendar access, then tap Sync now again."
+          } else { syncStatus=syncCalendarProvider(this@MainActivity,events) }
+         },modifier=Modifier.fillMaxWidth()){Text("Sync now")}
+        }
+       }
      }
     }
     if(editor) EventDialog(editing,selected,{editor=false},{e->save(if(editing==null)events+e else events.map{if(it.id==e.id)e else it});selected=e.date;val c=parseCal(e.date);month=c.get(Calendar.MONTH);year=c.get(Calendar.YEAR);editor=false},{id->save(events.filterNot{it.id==id});editor=false})
