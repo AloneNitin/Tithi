@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
         Text(formatDate(selected),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
         Text("Today",color=Accent,modifier=Modifier.clickable{selected=today()})
        }
-       val daily=events.filter{it.date==selected}.sortedBy{it.start}
+       val daily=events.filter{occursOnDate(it,selected)}.sortedBy{it.start}
        if(daily.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) { Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.EventAvailable,null,tint=Color.LightGray,modifier=Modifier.size(38.dp));Text("No events",color=Color.Gray,modifier=Modifier.padding(8.dp))} }
        else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp)){items(daily,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
       } else if(view=="Schedule") {
@@ -138,13 +138,13 @@ class MainActivity : ComponentActivity() {
   for(r in 0..5) Row(Modifier.fillMaxWidth()){for(c in 0..6){
    val n=r*7+c-offset+1
    Box(Modifier.weight(1f).height(48.dp).clickable(enabled=n in 1..total){pick(key(y,m,n))},contentAlignment=Alignment.Center){
-    if(n in 1..total){val k=key(y,m,n);Column(horizontalAlignment=Alignment.CenterHorizontally){Box(Modifier.size(31.dp).background(if(k==selected)Accent else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){Text(n.toString(),color=if(k==selected)Color.White else Ink,fontWeight=if(k==selected)FontWeight.Bold else FontWeight.Normal)};if(events.any{it.date==k})Box(Modifier.size(4.dp).background(if(k==selected)Accent else Color(0xFF39A879),CircleShape))}}
+    if(n in 1..total){val k=key(y,m,n);Column(horizontalAlignment=Alignment.CenterHorizontally){Box(Modifier.size(31.dp).background(if(k==selected)Accent else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){Text(n.toString(),color=if(k==selected)Color.White else Ink,fontWeight=if(k==selected)FontWeight.Bold else FontWeight.Normal)};if(events.any{occursOnDate(it,k)})Box(Modifier.size(4.dp).background(if(k==selected)Accent else Color(0xFF39A879),CircleShape))}}
    }
   }}
  }
 }
 @Composable private fun DayView(day:String,events:List<Event>) {
- val daily=events.filter{it.date==day}.sortedBy{it.start}
+ val daily=events.filter{occursOnDate(it,day)}.sortedBy{it.start}
  Column(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=8.dp)) {
   Text("DAY TIMELINE",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
   if(daily.isEmpty()) Text("Your day is clear. Tap + to add an event.",color=Color.Gray,modifier=Modifier.padding(vertical=14.dp))
@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
 }
 @Composable private fun WeekView(day:String,events:List<Event>,pick:(String)->Unit) {
  val base=parseCal(day);base.set(Calendar.DAY_OF_WEEK,Calendar.MONDAY)
- Row(Modifier.fillMaxWidth().padding(8.dp)){(0..6).forEach{i->val c=base.clone() as Calendar;c.add(Calendar.DAY_OF_MONTH,i);val k=key(c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH));Column(Modifier.weight(1f).clickable{pick(k)},horizontalAlignment=Alignment.CenterHorizontally){Text(listOf("M","T","W","T","F","S","S")[i],color=Color.Gray);Text(c.get(Calendar.DAY_OF_MONTH).toString(),color=if(k==day)Accent else Ink,fontWeight=FontWeight.Bold);Text(if(events.any{it.date==k})"•" else " ",color=Accent)}}}
+ Row(Modifier.fillMaxWidth().padding(8.dp)){(0..6).forEach{i->val c=base.clone() as Calendar;c.add(Calendar.DAY_OF_MONTH,i);val k=key(c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH));Column(Modifier.weight(1f).clickable{pick(k)},horizontalAlignment=Alignment.CenterHorizontally){Text(listOf("M","T","W","T","F","S","S")[i],color=Color.Gray);Text(c.get(Calendar.DAY_OF_MONTH).toString(),color=if(k==day)Accent else Ink,fontWeight=FontWeight.Bold);Text(if(events.any{occursOnDate(it,k)})"•" else " ",color=Accent)}}}
 }
 @Composable private fun EventCard(e:Event,click:()->Unit) {
  Row(Modifier.fillMaxWidth().padding(vertical=6.dp).background(Soft,RoundedCornerShape(13.dp)).clickable{click()}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
@@ -231,36 +231,69 @@ private fun scheduleCalanderReminders(context: Context, events: List<Event>) {
   val moments=linkedSetOf<String>()
   if(event.alert!="None") moments.add(event.alert)
   event.reminders.split(";").filter{it.isNotBlank()}.forEach{moments.add(it)}
-  val timeText=if(event.allDay) "09:00" else event.start
-  val start=try {
-   SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).apply{isLenient=false}.parse(event.date+" "+timeText)?.time ?: 0L
-  } catch(e:Exception) { 0L }
-  if(start<=now) return@forEach
-  moments.forEach { reminder ->
-   val offset=when(reminder) {
-    "At time" -> 0L
-    "10 minutes before" -> 10*60*1000L
-    "1 hour before" -> 60*60*1000L
-    "1 day before" -> 24*60*60*1000L
-    "1 week before" -> 7*24*60*60*1000L
-    else -> -1L
-   }
-   if(offset>=0) {
-    val trigger=start-offset
-    if(trigger>now) {
-     val requestCode=(event.id.toString()+reminder).hashCode()
-     val intent=Intent(context,CalanderReminderReceiver::class.java).apply {
-      putExtra("title",event.title)
-      putExtra("body",if(event.allDay) "All-day event today" else "Starts at ${event.start}")
-      putExtra("notification_id",requestCode)
+  val dates=nextOccurrenceDates(event,now,10)
+  dates.forEach { occurrenceDate ->
+   val timeText=if(event.allDay) "09:00" else event.start
+   val start=try {
+    SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).apply{isLenient=false}.parse(occurrenceDate+" "+timeText)?.time ?: 0L
+   } catch(e:Exception) { 0L }
+   if(start<=now) return@forEach
+   moments.forEach { reminder ->
+    val offset=when(reminder) {
+     "At time" -> 0L
+     "10 minutes before" -> 10*60*1000L
+     "1 hour before" -> 60*60*1000L
+     "1 day before" -> 24*60*60*1000L
+     "1 week before" -> 7*24*60*60*1000L
+     else -> -1L
+    }
+    if(offset>=0) {
+     val trigger=start-offset
+     if(trigger>now) {
+      val requestCode=(event.id.toString()+occurrenceDate+reminder).hashCode()
+      val intent=Intent(context,CalanderReminderReceiver::class.java).apply {
+       putExtra("title",event.title)
+       putExtra("body",if(event.allDay) "All-day event on $occurrenceDate" else "Starts at ${event.start} on $occurrenceDate")
+       putExtra("notification_id",requestCode)
+      }
+      val pending=PendingIntent.getBroadcast(context,requestCode,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+      try { alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,pending) }
+      catch(e:SecurityException) { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,pending) }
      }
-     val pending=PendingIntent.getBroadcast(context,requestCode,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-     try { alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,pending) }
-     catch(e:SecurityException) { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,pending) }
     }
    }
   }
  }
+}
+
+private fun occursOnDate(event:Event, date:String):Boolean {
+ if(date<event.date) return false
+ if(event.repeat=="Never") return date==event.date
+ val base=parseCal(event.date)
+ val target=parseCal(date)
+ return when(event.repeat) {
+  "Daily" -> true
+  "Weekly" -> base.get(Calendar.DAY_OF_WEEK)==target.get(Calendar.DAY_OF_WEEK)
+  "Monthly" -> base.get(Calendar.DAY_OF_MONTH)==target.get(Calendar.DAY_OF_MONTH)
+  "Yearly" -> base.get(Calendar.MONTH)==target.get(Calendar.MONTH) && base.get(Calendar.DAY_OF_MONTH)==target.get(Calendar.DAY_OF_MONTH)
+  else -> date==event.date
+ }
+}
+
+private fun nextOccurrenceDates(event:Event, now:Long, limit:Int):List<String> {
+ val result=mutableListOf<String>()
+ val base=parseCal(event.date)
+ val cursor=Calendar.getInstance().apply {
+  timeInMillis=maxOf(now,base.timeInMillis)
+  set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+ }
+ val end=Calendar.getInstance().apply{timeInMillis=cursor.timeInMillis;add(Calendar.DAY_OF_YEAR,400)}
+ while(!cursor.after(end) && result.size<limit) {
+  val date=key(cursor.get(Calendar.YEAR),cursor.get(Calendar.MONTH),cursor.get(Calendar.DAY_OF_MONTH))
+  if(occursOnDate(event,date)) result.add(date)
+  cursor.add(Calendar.DAY_OF_YEAR,1)
+ }
+ return result
 }
 
 
