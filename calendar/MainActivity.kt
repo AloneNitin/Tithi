@@ -98,8 +98,8 @@ class MainActivity : ComponentActivity() {
     }
    }
    MaterialTheme(colorScheme=if(dark) darkColorScheme(primary=Color(0xFF78A9FF)) else lightColorScheme(primary=Accent,background=Color.White,surface=Color.White,onSurface=Ink)) {
-    Scaffold(containerColor=Color.White,bottomBar={
-     NavigationBar(containerColor=Color.White) {
+    Scaffold(containerColor=MaterialTheme.colorScheme.background,bottomBar={
+     NavigationBar(containerColor=MaterialTheme.colorScheme.surface) {
       listOf("Calendar","Search","Tasks","Settings").forEach { t ->
        NavigationBarItem(selected=tab==t,onClick={tab=t;if(t=="Search")search=true},icon={
         Icon(when(t){"Calendar"->Icons.Default.CalendarMonth;"Search"->Icons.Default.Search;"Tasks"->Icons.Default.CheckCircle;else->Icons.Default.Settings},null)
@@ -108,37 +108,39 @@ class MainActivity : ComponentActivity() {
      }
     },floatingActionButton={FloatingActionButton(onClick={editing=null;editor=true},containerColor=Accent,contentColor=Color.White){Icon(Icons.Default.Add,"New event")}}) { pad ->
      Column(Modifier.fillMaxSize().padding(pad)) {
-      Row(Modifier.fillMaxWidth().padding(start=20.dp,end=10.dp,top=14.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
-       Column(Modifier.weight(1f)) { Text("CALANDER",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall);Text(if(view=="Year") year.toString() else monthName(month)+" "+year,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold) }
-       IconButton(onClick={search=true;tab="Search"}){Icon(Icons.Default.Search,"Search")}
-       IconButton(onClick={selected=today();month=Calendar.getInstance().get(Calendar.MONTH);year=Calendar.getInstance().get(Calendar.YEAR)}){Icon(Icons.Default.Today,"Today")}
-       IconButton(onClick={val c=Calendar.getInstance();c.set(year,month,1);c.add(Calendar.MONTH,-1);year=c.get(Calendar.YEAR);month=c.get(Calendar.MONTH)}){Icon(Icons.Default.ChevronLeft,"Previous month")}
-       IconButton(onClick={val c=Calendar.getInstance();c.set(year,month,1);c.add(Calendar.MONTH,1);year=c.get(Calendar.YEAR);month=c.get(Calendar.MONTH)}){Icon(Icons.Default.ChevronRight,"Next month")}
-      }
-      Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-       listOf("Day","Week","Month","Year","Schedule").forEach { v -> FilterChip(selected=view==v,onClick={view=v},label={Text(v)},colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Accent.copy(alpha=.12f),selectedLabelColor=Accent)) }
-      }
-      when(view) {
-       "Month" -> MonthView(year,month,selected,events){selected=it}
-       "Year" -> YearView(year,month){selected=it;val c=parseCal(it);month=c.get(Calendar.MONTH);view="Month"}
-       "Week" -> WeekView(selected,events){selected=it}
-       "Day" -> DayView(selected,events)
-       else -> Unit
-      }
-      if(view=="Month"||view=="Week"||view=="Day") {
-       Divider(color=Color(0xFFE9ECF1))
-       Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(formatDate(selected),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
-        Text("Today",color=Accent,modifier=Modifier.clickable{selected=today()})
+      if(tab=="Calendar" || tab=="Search") {
+       Row(Modifier.fillMaxWidth().padding(start=20.dp,end=10.dp,top=14.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text("CALANDER",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall);Text(if(view=="Year") year.toString() else monthName(month)+" "+year,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold) }
+        IconButton(onClick={search=true;tab="Search"}){Icon(Icons.Default.Search,"Search")}
+        IconButton(onClick={selected=today();month=Calendar.getInstance().get(Calendar.MONTH);year=Calendar.getInstance().get(Calendar.YEAR)}){Icon(Icons.Default.Today,"Today")}
+        IconButton(onClick={val c=Calendar.getInstance();c.set(year,month,1);c.add(Calendar.MONTH,-1);year=c.get(Calendar.YEAR);month=c.get(Calendar.MONTH)}){Icon(Icons.Default.ChevronLeft,"Previous month")}
+        IconButton(onClick={val c=Calendar.getInstance();c.set(year,month,1);c.add(Calendar.MONTH,1);year=c.get(Calendar.YEAR);month=c.get(Calendar.MONTH)}){Icon(Icons.Default.ChevronRight,"Next month")}
        }
-       val daily=events.filter{occursOnDate(it,selected)}.sortedBy{it.start}
-       if(daily.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) { Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.EventAvailable,null,tint=Color.LightGray,modifier=Modifier.size(38.dp));Text("No events",color=Color.Gray,modifier=Modifier.padding(8.dp))} }
-       else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp)){items(daily,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
-      } else if(view=="Schedule") {
-       val ordered=events.sortedBy{it.date+it.start}
-       if(ordered.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("No upcoming events",color=Color.Gray)}
-       else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(16.dp)){items(ordered,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
-      } else if(view=="Year") { Spacer(Modifier.weight(1f)) }
+       Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        listOf("Day","Week","Month","Year","Schedule").forEach { v -> FilterChip(selected=view==v,onClick={view=v},label={Text(v)},colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Accent.copy(alpha=.12f),selectedLabelColor=Accent)) }
+       }
+       when(view) {
+        "Month" -> MonthView(year,month,selected,events){selected=it}
+        "Year" -> YearView(year,month){selected=it;val c=parseCal(it);month=c.get(Calendar.MONTH);view="Month"}
+        "Week" -> WeekView(selected,events){selected=it}
+        "Day" -> DayView(selected,events)
+        else -> Unit
+       }
+       if(view=="Month"||view=="Week"||view=="Day") {
+        Divider(color=Color(0xFFE9ECF1))
+        Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
+         Text(formatDate(selected),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+         Text("Today",color=Accent,modifier=Modifier.clickable{selected=today()})
+        }
+        val daily=events.filter{occursOnDate(it,selected)}.sortedBy{it.start}
+        if(daily.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) { Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.EventAvailable,null,tint=Color.LightGray,modifier=Modifier.size(38.dp));Text("No events",color=Color.Gray,modifier=Modifier.padding(8.dp))} }
+        else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp)){items(daily,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
+       } else if(view=="Schedule") {
+        val ordered=events.sortedBy{it.date+it.start}
+        if(ordered.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("No upcoming events",color=Color.Gray)}
+        else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(16.dp)){items(ordered,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
+       } else if(view=="Year") { Spacer(Modifier.weight(1f)) }
+      }
       if(tab=="Tasks") Column(Modifier.fillMaxSize().padding(18.dp)) {
        Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(taskInput,{taskInput=it},Modifier.weight(1f),label={Text("Add a task")},singleLine=true);IconButton(onClick={if(taskInput.isNotBlank()){saveTasks(tasks+Task(System.currentTimeMillis(),taskInput.trim()));taskInput=""}}){Icon(Icons.Default.Add,"Add task",tint=Accent)}}
        LazyColumn { items(tasks,key={it.id}) { t -> Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Checkbox(t.done,{v->saveTasks(tasks.map{if(it.id==t.id)it.copy(done=v)else it})});Text(t.title,Modifier.weight(1f),color=if(t.done)Color.Gray else MaterialTheme.colorScheme.onSurface);IconButton(onClick={saveTasks(tasks.filterNot{it.id==t.id})}){Icon(Icons.Default.Delete,"Delete task",tint=Color.Gray)}} } }
@@ -174,7 +176,7 @@ class MainActivity : ComponentActivity() {
           if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.WRITE_CALENDAR)!=PackageManager.PERMISSION_GRANTED) {
            requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),402)
            syncStatus="Allow calendar access, then tap Sync now again."
-          } else { syncStatus=syncCalendarProvider(this@MainActivity,events) }
+          } else { syncStatus=syncCalendarProvider(this@MainActivity,events); events=readEvents(prefs.getString("events","[]") ?: "[]") }
          },modifier=Modifier.fillMaxWidth()){Text("Sync now")}
         }
        }
