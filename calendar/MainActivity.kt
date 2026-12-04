@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
        "Month" -> MonthView(year,month,selected,events){selected=it}
        "Year" -> YearView(year,month){selected=it;val c=parseCal(it);month=c.get(Calendar.MONTH);view="Month"}
        "Week" -> WeekView(selected,events){selected=it}
-       "Day" -> Unit
+       "Day" -> DayView(selected,events)
        else -> Unit
       }
       if(view=="Month"||view=="Week"||view=="Day") {
@@ -121,6 +121,23 @@ class MainActivity : ComponentActivity() {
     if(n in 1..total){val k=key(y,m,n);Column(horizontalAlignment=Alignment.CenterHorizontally){Box(Modifier.size(31.dp).background(if(k==selected)Accent else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){Text(n.toString(),color=if(k==selected)Color.White else Ink,fontWeight=if(k==selected)FontWeight.Bold else FontWeight.Normal)};if(events.any{it.date==k})Box(Modifier.size(4.dp).background(if(k==selected)Accent else Color(0xFF39A879),CircleShape))}}
    }
   }}
+ }
+}
+@Composable private fun DayView(day:String,events:List<Event>) {
+ val daily=events.filter{it.date==day}.sortedBy{it.start}
+ Column(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=8.dp)) {
+  Text("DAY TIMELINE",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+  if(daily.isEmpty()) Text("Your day is clear. Tap + to add an event.",color=Color.Gray,modifier=Modifier.padding(vertical=14.dp))
+  else daily.forEach { event ->
+   Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.Top) {
+    Text(if(event.allDay) "All day" else event.start,modifier=Modifier.width(66.dp),color=Color.Gray,style=MaterialTheme.typography.labelMedium)
+    Column(Modifier.weight(1f).background(Accent.copy(alpha=.09f),RoundedCornerShape(10.dp)).padding(10.dp)) {
+     Text(event.title,fontWeight=FontWeight.SemiBold,color=Ink)
+     if(!event.allDay) Text("Until ${event.end}",color=Color.Gray,style=MaterialTheme.typography.bodySmall)
+     if(event.place.isNotBlank()) Text(event.place,color=Color.Gray,style=MaterialTheme.typography.bodySmall)
+    }
+   }
+  }
  }
 }
 @Composable private fun YearView(y:Int,m:Int,pick:(String)->Unit) {
