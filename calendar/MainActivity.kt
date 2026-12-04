@@ -1,0 +1,157 @@
+package in.tithi.calendar
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val Accent = Color(0xFF3478F6)
+private val Soft = Color(0xFFF3F6FB)
+private val Ink = Color(0xFF20242B)
+data class Event(val id:Long,val title:String,val date:String,val start:String,val end:String,val place:String,val notes:String,val group:String,val alert:String)
+
+class MainActivity : ComponentActivity() {
+ override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState)
+  val prefs=getSharedPreferences("tithi", MODE_PRIVATE)
+  setContent {
+   var events by remember { mutableStateOf(readEvents(prefs.getString("events","[]")!!)) }
+   var selected by remember { mutableStateOf(today()) }
+   var month by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.MONTH)) }
+   var year by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.YEAR)) }
+   var view by remember { mutableStateOf("Month") }
+   var editor by remember { mutableStateOf(false) }
+   var editing by remember { mutableStateOf<Event?>(null) }
+   var search by remember { mutableStateOf(false) }
+   var query by remember { mutableStateOf("") }
+   var tab by remember { mutableStateOf("Calendar") }
+   fun save(list:List<Event>) { events=list; prefs.edit().putString("events",writeEvents(list)).apply() }
+   MaterialTheme(colorScheme=lightColorScheme(primary=Accent,background=Color.White,surface=Color.White,onSurface=Ink)) {
+    Scaffold(containerColor=Color.White,bottomBar={
+     NavigationBar(containerColor=Color.White) {
+      listOf("Calendar","Search","Inbox","Settings").forEach { t ->
+       NavigationBarItem(selected=tab==t,onClick={tab=t;if(t=="Search")search=true},icon={
+        Icon(when(t){"Calendar"->Icons.Default.CalendarMonth;"Search"->Icons.Default.Search;"Inbox"->Icons.Default.NotificationsNone;else->Icons.Default.Settings},null)
+       },label={Text(t)})
+      }
+     }
+    },floatingActionButton={FloatingActionButton(onClick={editing=null;editor=true},containerColor=Accent,contentColor=Color.White){Icon(Icons.Default.Add,"New event")}}) { pad ->
+     Column(Modifier.fillMaxSize().padding(pad)) {
+      Row(Modifier.fillMaxWidth().padding(start=20.dp,end=10.dp,top=14.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
+       Column(Modifier.weight(1f)) { Text("TITHI",color=Accent,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall);Text(if(view=="Year") year.toString() else monthName(month)+" "+year,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold) }
+       IconButton(onClick={search=true;tab="Search"}){Icon(Icons.Default.Search,"Search")}
+       IconButton(onClick={selected=today();month=Calendar.getInstance().get(Calendar.MONTH);year=Calendar.getInstance().get(Calendar.YEAR)}){Icon(Icons.Default.Today,"Today")}
+       IconButton(onClick={val c=Calendar.getInstance();c.set(year,month,1);c.add(Calendar.MONTH,-1);year=c.get(Calendar.YEAR);month=c.get(Calendar.MONTH)}){Icon(Icons.Default.ChevronLeft,"Previous month")}
+       IconButton(onClick={val c=Calendar.getInstance();c.set(year,month,1);c.add(Calendar.MONTH,1);year=c.get(Calendar.YEAR);month=c.get(Calendar.MONTH)}){Icon(Icons.Default.ChevronRight,"Next month")}
+      }
+      Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+       listOf("Day","Week","Month","Year","Schedule").forEach { v -> FilterChip(selected=view==v,onClick={view=v},label={Text(v)},colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Accent.copy(alpha=.12f),selectedLabelColor=Accent)) }
+      }
+      when(view) {
+       "Month" -> MonthView(year,month,selected,events){selected=it}
+       "Year" -> YearView(year,month){selected=it;val c=parseCal(it);month=c.get(Calendar.MONTH);view="Month"}
+       "Week" -> WeekView(selected,events){selected=it}
+       "Day" -> Unit
+       else -> Unit
+      }
+      if(view=="Month"||view=="Week"||view=="Day") {
+       Divider(color=Color(0xFFE9ECF1))
+       Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(formatDate(selected),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+        Text("Today",color=Accent,modifier=Modifier.clickable{selected=today()})
+       }
+       val daily=events.filter{it.date==selected}.sortedBy{it.start}
+       if(daily.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) { Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(Icons.Default.EventAvailable,null,tint=Color.LightGray,modifier=Modifier.size(38.dp));Text("No events",color=Color.Gray,modifier=Modifier.padding(8.dp))} }
+       else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=16.dp)){items(daily,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
+      } else if(view=="Schedule") {
+       val ordered=events.sortedBy{it.date+it.start}
+       if(ordered.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("No upcoming events",color=Color.Gray)}
+       else LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(16.dp)){items(ordered,key={it.id}){e->EventCard(e){editing=e;editor=true}}}
+      } else if(view=="Year") { Spacer(Modifier.weight(1f)) }
+      if(tab=="Inbox") Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("You're all caught up",color=Color.Gray)}
+      if(tab=="Settings") Column(Modifier.padding(24.dp)){Text("Settings",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text("Tithi Calendar",color=Color.Gray);Text("Your events are stored privately on this device.",modifier=Modifier.padding(top=12.dp));Text("Month, week, day and year views · Search · Multiple calendars · Event alerts",color=Color.Gray)}
+     }
+    }
+    if(editor) EventDialog(editing,selected,{editor=false},{e->save(if(editing==null)events+e else events.map{if(it.id==e.id)e else it});selected=e.date;val c=parseCal(e.date);month=c.get(Calendar.MONTH);year=c.get(Calendar.YEAR);editor=false},{id->save(events.filterNot{it.id==id});editor=false})
+    if(search) AlertDialog(onDismissRequest={search=false},title={Text("Search events")},text={
+     Column { OutlinedTextField(query,{query=it},label={Text("Title, place or notes")},leadingIcon={Icon(Icons.Default.Search,null)});LazyColumn(Modifier.heightIn(max=320.dp)){items(events.filter{query.isBlank()||it.title.contains(query,true)||it.place.contains(query,true)||it.notes.contains(query,true)}){e->EventCard(e){search=false;selected=e.date;editing=e;editor=true}}} }
+    },confirmButton={TextButton(onClick={search=false}){Text("Done")}})
+   }
+  }
+ }
+}
+
+@Composable private fun MonthView(y:Int,m:Int,selected:String,events:List<Event>,pick:(String)->Unit) {
+ val cal=Calendar.getInstance().apply{set(y,m,1)}
+ val offset=(cal.get(Calendar.DAY_OF_WEEK)+5)%7
+ val total=cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+ Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
+  Row(Modifier.fillMaxWidth()){listOf("M","T","W","T","F","S","S").forEach{Text(it,Modifier.weight(1f),color=Color.Gray,style=MaterialTheme.typography.labelMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)}}
+  for(r in 0..5) Row(Modifier.fillMaxWidth()){for(c in 0..6){
+   val n=r*7+c-offset+1
+   Box(Modifier.weight(1f).height(48.dp).clickable(enabled=n in 1..total){pick(key(y,m,n))},contentAlignment=Alignment.Center){
+    if(n in 1..total){val k=key(y,m,n);Column(horizontalAlignment=Alignment.CenterHorizontally){Box(Modifier.size(31.dp).background(if(k==selected)Accent else Color.Transparent,CircleShape),contentAlignment=Alignment.Center){Text(n.toString(),color=if(k==selected)Color.White else Ink,fontWeight=if(k==selected)FontWeight.Bold else FontWeight.Normal)};if(events.any{it.date==k})Box(Modifier.size(4.dp).background(if(k==selected)Accent else Color(0xFF39A879),CircleShape))}}
+   }
+  }}
+ }
+}
+@Composable private fun YearView(y:Int,m:Int,pick:(String)->Unit) {
+ Column(Modifier.fillMaxWidth().padding(16.dp)){(0..11).chunked(3).forEach{row->Row(Modifier.fillMaxWidth()){row.forEach{mo->Column(Modifier.weight(1f).clickable{pick(key(y,mo,1))}.padding(8.dp)){Text(monthName(mo),color=Accent,fontWeight=FontWeight.Bold);Text("M  T  W  T  F  S  S",color=Color.Gray,style=MaterialTheme.typography.labelSmall);Text("1  2  3  4  5  6  7",style=MaterialTheme.typography.labelSmall);Text("8  9 10 11 12 13 14",style=MaterialTheme.typography.labelSmall)}}}}}
+}
+@Composable private fun WeekView(day:String,events:List<Event>,pick:(String)->Unit) {
+ val base=parseCal(day);base.set(Calendar.DAY_OF_WEEK,Calendar.MONDAY)
+ Row(Modifier.fillMaxWidth().padding(8.dp)){(0..6).forEach{i->val c=base.clone() as Calendar;c.add(Calendar.DAY_OF_MONTH,i);val k=key(c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH));Column(Modifier.weight(1f).clickable{pick(k)},horizontalAlignment=Alignment.CenterHorizontally){Text(listOf("M","T","W","T","F","S","S")[i],color=Color.Gray);Text(c.get(Calendar.DAY_OF_MONTH).toString(),color=if(k==day)Accent else Ink,fontWeight=FontWeight.Bold);Text(if(events.any{it.date==k})"•" else " ",color=Accent)}}}
+}
+@Composable private fun EventCard(e:Event,click:()->Unit) {
+ Row(Modifier.fillMaxWidth().padding(vertical=6.dp).background(Soft,RoundedCornerShape(13.dp)).clickable{click()}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+  Box(Modifier.width(4.dp).height(44.dp).background(Accent,RoundedCornerShape(3.dp)))
+  Column(Modifier.weight(1f).padding(start=12.dp)){Text(e.title,fontWeight=FontWeight.SemiBold);Text(e.start+" – "+e.end+" · "+e.group,color=Color.Gray,style=MaterialTheme.typography.bodySmall);if(e.place.isNotBlank())Text(e.place,color=Color.Gray,style=MaterialTheme.typography.bodySmall)}
+  if(e.alert!="None")Icon(Icons.Default.NotificationsNone,null,tint=Color.Gray)
+ }
+}
+@Composable private fun EventDialog(old:Event?,day:String,close:()->Unit,save:(Event)->Unit,delete:(Long)->Unit) {
+ var title by remember{mutableStateOf(old?.title?:"")};var date by remember{mutableStateOf(old?.date?:day)}
+ var start by remember{mutableStateOf(old?.start?:"09:00")};var end by remember{mutableStateOf(old?.end?:"10:00")}
+ var place by remember{mutableStateOf(old?.place?:"")};var notes by remember{mutableStateOf(old?.notes?:"")}
+ var group by remember{mutableStateOf(old?.group?:"Personal")};var alert by remember{mutableStateOf(old?.alert?:"10 minutes before")}
+ AlertDialog(onDismissRequest=close,title={Text(if(old==null)"New Event" else "Edit Event")},text={
+  Column(Modifier.heightIn(max=540.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+   OutlinedTextField(title,{title=it},label={Text("Title")},singleLine=true)
+   OutlinedTextField(date,{date=it},label={Text("Date YYYY-MM-DD")},singleLine=true)
+   Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){OutlinedTextField(start,{start=it},Modifier.weight(1f),label={Text("Start")});OutlinedTextField(end,{end=it},Modifier.weight(1f),label={Text("End")})}
+   OutlinedTextField(place,{place=it},label={Text("Location")},singleLine=true)
+   OutlinedTextField(notes,{notes=it},label={Text("Notes")},minLines=2)
+   Text("Calendar",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("Personal","Work","Family").forEach{FilterChip(selected=group==it,onClick={group=it},label={Text(it)})}}
+   Text("Alert",fontWeight=FontWeight.SemiBold);Column{listOf("None","At time","10 minutes before","1 hour before","1 day before").forEach{FilterChip(selected=alert==it,onClick={alert=it},label={Text(it)})}}
+  }
+ },confirmButton={TextButton(onClick={if(title.isNotBlank()&&valid(date))save(Event(old?.id?:System.currentTimeMillis(),title.trim(),date,start,end,place,notes,group,alert))}){Text("Save")}},
+ dismissButton={Row{if(old!=null)TextButton(onClick={delete(old.id)}){Text("Delete",color=Color.Red)};TextButton(onClick=close){Text("Cancel")}}})
+}
+private fun today()=key(Calendar.getInstance().get(Calendar.YEAR),Calendar.getInstance().get(Calendar.MONTH),Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
+private fun key(y:Int,m:Int,d:Int)=String.format(Locale.US,"%04d-%02d-%02d",y,m+1,d)
+private fun monthName(m:Int)=SimpleDateFormat("MMMM",Locale.getDefault()).format(Calendar.getInstance().apply{set(Calendar.MONTH,m)}.time)
+private fun parseCal(s:String)=Calendar.getInstance().apply{time=try{SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(s)?:Date()}catch(e:Exception){Date()}}
+private fun formatDate(s:String)=SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(parseCal(s).time)
+private fun valid(s:String)=try{SimpleDateFormat("yyyy-MM-dd",Locale.US).apply{isLenient=false}.parse(s)!=null}catch(e:Exception){false}
+private fun readEvents(raw:String):List<Event> = try{val a=JSONArray(raw);(0 until a.length()).map{val o=a.getJSONObject(it);Event(o.optLong("id"),o.optString("title"),o.optString("date"),o.optString("start"),o.optString("end"),o.optString("place"),o.optString("notes"),o.optString("group","Personal"),o.optString("alert","None"))}}catch(e:Exception){emptyList()}
+private fun writeEvents(list:List<Event>):String{val a=JSONArray();list.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("date",it.date).put("start",it.start).put("end",it.end).put("place",it.place).put("notes",it.notes).put("group",it.group).put("alert",it.alert))};return a.toString()}
