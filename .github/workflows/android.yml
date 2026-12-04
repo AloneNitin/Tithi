@@ -75,6 +75,13 @@ GRADLE
           echo "Overwrote build file with JVM 17 settings."
           sed -n '1,80p' "$PROJECT_ROOT/app/build.gradle.kts"
 
+      - name: Install Tithi calendar app source
+        shell: bash
+        run: |
+          mkdir -p "$PROJECT_ROOT/app/src/main/java/in/tithi/calendar"
+          cp calendar/MainActivity.kt "$PROJECT_ROOT/app/src/main/java/in/tithi/calendar/MainActivity.kt"
+          echo "Installed Tithi calendar source."
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
