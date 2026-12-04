@@ -47,7 +47,7 @@ data class Task(val id:Long,val title:String,val done:Boolean=false)
 class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState)
   val prefs=getSharedPreferences("tithi", MODE_PRIVATE)
-  createCalanderNotificationChannel()
+  createCalanderNotificationChannel(this)
   if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 401)
   }
@@ -213,11 +213,11 @@ class CalanderReminderReceiver : BroadcastReceiver() {
  }
 }
 
-private fun createCalanderNotificationChannel() {
+private fun createCalanderNotificationChannel(context: Context) {
  if(Build.VERSION.SDK_INT>=26) {
   val channel=NotificationChannel("calander_events","Calendar reminders",NotificationManager.IMPORTANCE_DEFAULT)
   channel.description="Reminders for your Calander events"
-  (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+  (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
  }
 }
 
