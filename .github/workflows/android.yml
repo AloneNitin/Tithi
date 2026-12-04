@@ -75,7 +75,7 @@ jobs:
           # Add a native Android home-screen widget showing today's events.
           java_dir = manifest.parent / "java" / "in" / "tithi" / "calendar"
           java_dir.mkdir(parents=True, exist_ok=True)
-          (java_dir / "CalanderWidgetProvider.kt").write_text("""package in.tithi.calendar
+          (java_dir / "CalanderWidgetProvider.kt").write_text("""package `in`.tithi.calendar
           import android.app.PendingIntent
           import android.appwidget.AppWidgetManager
           import android.appwidget.AppWidgetProvider
