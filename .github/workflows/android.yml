@@ -166,6 +166,12 @@ jobs:
           print("Java and Kotlin targets aligned to JVM 17 in", p)
           PY
 
+      - name: Run Android unit tests
+        shell: bash
+        run: |
+          cd "$PROJECT_ROOT"
+          gradle testDebugUnitTest
+
       - name: Build debug APK
         shell: bash
         run: |
