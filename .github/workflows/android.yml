@@ -56,6 +56,9 @@ jobs:
               text = text.replace('<application', '<application android:icon="@drawable/ic_calander"', 1)
           if "android.permission.POST_NOTIFICATIONS" not in text:
               text = text.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\\n    <application', 1)
+          for permission in ["android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"]:
+              if permission not in text:
+                  text = text.replace("<application", f'<uses-permission android:name="{permission}" />\\n    <application', 1)
           receiver = '<receiver android:name="in.tithi.calendar.CalanderReminderReceiver" android:enabled="true" android:exported="false" />'
           if "CalanderReminderReceiver" not in text:
               text = text.replace("</application>", "        " + receiver + "\\n    </application>", 1)
