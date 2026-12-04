@@ -29,7 +29,8 @@ import java.util.Locale
 private val Accent = Color(0xFF3478F6)
 private val Soft = Color(0xFFF3F6FB)
 private val Ink = Color(0xFF20242B)
-data class Event(val id:Long,val title:String,val date:String,val start:String,val end:String,val place:String,val notes:String,val group:String,val alert:String)
+data class Event(val id:Long,val title:String,val date:String,val start:String,val end:String,val place:String,val notes:String,val group:String,val alert:String,val repeat:String="Never",val allDay:Boolean=false,val reminders:String="10 minutes before",val color:String="Blue")
+data class Task(val id:Long,val title:String,val done:Boolean=false)
 
 class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState)
